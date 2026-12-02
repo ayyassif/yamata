@@ -15,13 +15,16 @@ export VBOX_MACHINE_FOLDER  := $(IOT_GOINFRE_ROOT)/virtualbox/machines
 
 PACKER_DIR := packer
 PACKER_TPL := debian-base.pkr.hcl
-BOX_NAME   := yamata/debian-trixie
-BOX_OUTPUT := $(IOT_GOINFRE_ROOT)/packer/build/debian-trixie.box
+include box-release.env
+BUILD_VERSION := v1.0.1
+BOX_OUTPUT := $(IOT_GOINFRE_ROOT)/packer/build/$(BUILD_VERSION)/debian-trixie.box
 BOX_SHA256 := $(BOX_OUTPUT).sha256
-RELEASE_BOX := $(IOT_GOINFRE_ROOT)/release/debian-trixie.box
+RELEASE_BOX := $(IOT_GOINFRE_ROOT)/release/$(RELEASE_VERSION)/debian-trixie.box
 RELEASE_SHA256 := $(RELEASE_BOX).sha256
-RELEASE_BOX_URL := https://github.com/hlaadiou/yamata/releases/download/v1.0.0/debian-trixie.box
-RELEASE_BOX_DIGEST := d2714adb0a2e29c10a6bb15b4d1fc4020a8b424b3b880844277441cb876af2b7
+RELEASE_BOX_URL := https://github.com/hlaadiou/yamata/releases/download/$(RELEASE_VERSION)/debian-trixie.box
+RELEASE_BOX_NAME := $(if $(filter v1.0.0,$(RELEASE_VERSION)),yamata/debian-trixie,yamata/debian-trixie-$(RELEASE_VERSION))
+BOX_NAME := $(if $(wildcard $(BOX_OUTPUT)),yamata/debian-trixie-$(BUILD_VERSION)-local,$(RELEASE_BOX_NAME))
+export YAMATA_BOX_NAME := $(BOX_NAME)
 
 .PHONY: help setup-goinfre preflight preflight-build validate build verify-box rebuild clean-build check-home doctor \
 	box-add up start reboot provision verify-workstation tunnel ssh status halt destroy \
@@ -29,7 +32,7 @@ RELEASE_BOX_DIGEST := d2714adb0a2e29c10a6bb15b4d1fc4020a8b424b3b880844277441cb87
 
 help:
 	@printf '%s\n' 'Workstation' \
-		'  up REBOOT=1        Install/start, reboot for KVM, and verify' \
+		'  up REBOOT=1        Install/start, then explicitly reboot and verify' \
 		'  up / start        Bootstrap / start an existing workstation' \
 		'  ssh / status      Connect / show VM state' \
 		'  halt / reboot     Stop / restart the running workstation' \
@@ -55,13 +58,14 @@ preflight-build: setup-goinfre
 	@./scripts/preflight.sh build
 
 preflight: setup-goinfre
-	@./scripts/preflight.sh up
+	@./scripts/preflight.sh up "$(BOX_NAME)" "$(BOX_OUTPUT)" "$(RELEASE_BOX)" "$(RELEASE_BOX_URL)"
 
 validate: setup-goinfre
 	cd $(PACKER_DIR) && packer fmt -check -diff $(PACKER_TPL) && packer init $(PACKER_TPL) && packer validate $(PACKER_TPL)
 
 build: preflight-build validate
-	cd $(PACKER_DIR) && packer build $(PACKER_TPL)
+	mkdir -p "$(dir $(BOX_OUTPUT))"
+	cd $(PACKER_DIR) && packer build -var "build_version=$(BUILD_VERSION)" $(PACKER_TPL)
 	@$(MAKE) --no-print-directory verify-box
 
 verify-box:
@@ -119,8 +123,6 @@ up: preflight
 	vagrant up
 ifeq ($(REBOOT),1)
 	@$(MAKE) --no-print-directory reboot
-else
-	@echo "After first provisioning, run 'make reboot' to apply and verify the KVM setting."
 endif
 
 reboot: setup-goinfre
@@ -128,7 +130,7 @@ reboot: setup-goinfre
 	@set -euo pipefail; \
 	state=$$(vagrant status --machine-readable | awk -F, '$$3 == "state" { print $$4 }'); \
 	if [[ "$$state" != running ]]; then \
-		echo "Workstation is not running. Use 'make up REBOOT=1' or 'make start' first." >&2; exit 1; \
+		echo "Workstation is not running. Use 'make up' or 'make start' first." >&2; exit 1; \
 	fi
 	vagrant halt
 	vagrant up --no-provision

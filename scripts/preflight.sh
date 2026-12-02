@@ -151,11 +151,12 @@ if [[ "$MODE" == "up" ]]; then
     pass "Found Vagrantfile"
   fi
 
-  BOX_ARTIFACT="$GOINFRE_ROOT/packer/build/debian-trixie.box"
-  RELEASE_BOX="$GOINFRE_ROOT/release/debian-trixie.box"
-  RELEASE_BOX_URL="https://github.com/hlaadiou/yamata/releases/download/v1.0.0/debian-trixie.box"
-  if vagrant box list 2>/dev/null | grep -qE '^yamata/debian-trixie[[:space:]]'; then
-    pass "Vagrant box 'yamata/debian-trixie' is registered"
+  BOX_NAME=$2
+  BOX_ARTIFACT=$3
+  RELEASE_BOX=$4
+  RELEASE_BOX_URL=$5
+  if vagrant box list 2>/dev/null | awk -v name="$BOX_NAME" '$1 == name && $2 ~ /^[(]virtualbox,/ { found=1 } END { exit !found }'; then
+    pass "Vagrant box '$BOX_NAME' is registered"
   elif [[ -s "$BOX_ARTIFACT" ]]; then
     pass "Built box found at $BOX_ARTIFACT (ready for box-add)"
   elif [[ -s "$RELEASE_BOX" ]]; then
@@ -163,7 +164,7 @@ if [[ "$MODE" == "up" ]]; then
   elif curl -fsIL --max-time 10 "$RELEASE_BOX_URL" >/dev/null 2>&1; then
     pass "Published base-box release is reachable"
   else
-    fail "Missing 'yamata/debian-trixie' box and local artifacts; could not reach $RELEASE_BOX_URL; run make build to build locally"
+    fail "Missing '$BOX_NAME' box and local artifacts; could not reach $RELEASE_BOX_URL; run make build to build locally"
   fi
 fi
 

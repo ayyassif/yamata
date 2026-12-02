@@ -4,6 +4,10 @@ set -euo pipefail
 . /etc/os-release
 echo "Guest OS: $PRETTY_NAME"
 test "$VERSION_CODENAME" = trixie
+if ! grep -Eq '(^|[[:space:]])kvm\.enable_virt_at_load=0([[:space:]]|$)' /proc/cmdline; then
+  echo "KVM boot setting is missing. Run 'make provision' and then 'make reboot' from the host." >&2
+  exit 1
+fi
 vtx=$(grep -Ec 'vmx|svm' /proc/cpuinfo || true)
 echo "Nested virtualization cores: $vtx"
 test "$vtx" -ge 2
