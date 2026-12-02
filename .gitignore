@@ -1,0 +1,30 @@
+# Heavy VM & image artifacts
+packer/output/
+packer_cache/
+crash.log
+*.box
+*.vdi
+*.iso
+*.ova
+
+# Vagrant local runtime state
+.vagrant/
+
+# School-provided subject material
+subject/
+todo
+
+# Keep workspace placeholders tracked but prevent accidental project uploads
+/project/*
+!/project/p1/
+!/project/p2/
+!/project/p3/
+!/project/bonus/
+/project/p1/*
+!/project/p1/README.md
+/project/p2/*
+!/project/p2/README.md
+/project/p3/*
+!/project/p3/README.md
+/project/bonus/*
+!/project/bonus/README.md

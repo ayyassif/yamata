@@ -1,0 +1,236 @@
+---
+- name: Provision IoT Outer Workstation (Debian 13)
+  hosts: all
+  become: true
+
+  vars:
+    k3d_version: "v5.8.3"
+    kubectl_version: "v1.31.4"
+    helm_version: "v3.17.0"
+    swapfile_path: "/swapfile"
+
+  handlers:
+    - name: Refresh initramfs for KVM module options
+      ansible.builtin.command: update-initramfs -u -k all
+
+  tasks:
+    - name: Allow VirtualBox to use hardware virtualization when KVM is idle
+      ansible.builtin.copy:
+        dest: /etc/modprobe.d/iot-workstation-kvm.conf
+        owner: root
+        group: root
+        mode: "0644"
+        content: |
+          options kvm enable_virt_at_load=0
+      notify: Refresh initramfs for KVM module options
+
+    - name: Install base utilities and generic amd64 kernel headers
+      ansible.builtin.apt:
+        name:
+          - apt-transport-https
+          - bash-completion
+          - ca-certificates
+          - curl
+          - git
+          - gnupg
+          - jq
+          - linux-headers-amd64
+          - lsb-release
+          - make
+          - tar
+          - unzip
+          - wget
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+
+    - name: Check if swapfile exists
+      ansible.builtin.stat:
+        path: "{{ swapfile_path }}"
+      register: swapfile_stat
+
+    - name: Create 2 GB swapfile cushion for nested VMs and Bonus GitLab
+      ansible.builtin.command: "fallocate -l 2G {{ swapfile_path }}"
+      when: not swapfile_stat.stat.exists
+
+    - name: Set swapfile permissions
+      ansible.builtin.file:
+        path: "{{ swapfile_path }}"
+        owner: root
+        group: root
+        mode: "0600"
+
+    - name: Format swapfile if not already swap
+      ansible.builtin.shell: "blkid -o value -s TYPE {{ swapfile_path }} | grep -qx swap || mkswap {{ swapfile_path }}"
+      changed_when: false
+
+    - name: Enable swapfile
+      ansible.builtin.shell: "swapon --show=NAME --noheadings | grep -qx {{ swapfile_path }} || swapon {{ swapfile_path }}"
+      changed_when: false
+
+    - name: Persist swapfile in /etc/fstab
+      ansible.builtin.lineinfile:
+        path: /etc/fstab
+        regexp: "^{{ swapfile_path }}\\s+"
+        line: "{{ swapfile_path }} none swap sw 0 0"
+
+    - name: Ensure /etc/apt/keyrings directory exists
+      ansible.builtin.file:
+        path: /etc/apt/keyrings
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Download Oracle VirtualBox GPG key
+      ansible.builtin.get_url:
+        url: https://www.virtualbox.org/download/oracle_vbox_2016.asc
+        dest: /etc/apt/keyrings/oracle-virtualbox.asc
+        mode: "0644"
+
+    - name: Download HashiCorp GPG key
+      ansible.builtin.get_url:
+        url: https://apt.releases.hashicorp.com/gpg
+        dest: /etc/apt/keyrings/hashicorp.asc
+        mode: "0644"
+
+    - name: Download Docker GPG key
+      ansible.builtin.get_url:
+        url: https://download.docker.com/linux/debian/gpg
+        dest: /etc/apt/keyrings/docker.asc
+        mode: "0644"
+
+    - name: Configure Oracle VirtualBox APT repository
+      ansible.builtin.copy:
+        dest: /etc/apt/sources.list.d/virtualbox.list
+        mode: "0644"
+        content: |
+          deb [arch=amd64 signed-by=/etc/apt/keyrings/oracle-virtualbox.asc] https://download.virtualbox.org/virtualbox/debian trixie contrib
+
+    - name: Configure HashiCorp Vagrant APT repository
+      ansible.builtin.copy:
+        dest: /etc/apt/sources.list.d/hashicorp.list
+        mode: "0644"
+        content: |
+          deb [arch=amd64 signed-by=/etc/apt/keyrings/hashicorp.asc] https://apt.releases.hashicorp.com trixie main
+
+    - name: Configure Docker CE APT repository
+      ansible.builtin.copy:
+        dest: /etc/apt/sources.list.d/docker.list
+        mode: "0644"
+        content: |
+          deb [arch=amd64 signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/debian trixie stable
+
+    - name: Install VirtualBox 7.2, Vagrant, and Docker CE
+      ansible.builtin.apt:
+        name:
+          - virtualbox-7.2
+          - vagrant
+          - docker-ce
+          - docker-ce-cli
+          - containerd.io
+          - docker-buildx-plugin
+          - docker-compose-plugin
+        state: present
+        update_cache: true
+
+    - name: Ensure /etc/vbox directory exists
+      ansible.builtin.file:
+        path: /etc/vbox
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Allow host-only IP ranges (e.g. 192.168.56.x) for nested VirtualBox VMs
+      ansible.builtin.copy:
+        dest: /etc/vbox/networks.conf
+        owner: root
+        group: root
+        mode: "0644"
+        content: |
+          * 0.0.0.0/0 ::/0
+
+    - name: Enable and start Docker service
+      ansible.builtin.systemd:
+        name: docker
+        enabled: true
+        state: started
+
+    - name: Add vagrant user to docker and vboxusers groups
+      ansible.builtin.user:
+        name: vagrant
+        groups:
+          - docker
+          - vboxusers
+        append: true
+
+    - name: Check installed k3d version
+      ansible.builtin.command: k3d --version
+      register: k3d_current
+      failed_when: false
+      changed_when: false
+
+    - name: Install pinned k3d binary (Part 3)
+      ansible.builtin.get_url:
+        url: "https://github.com/k3d-io/k3d/releases/download/{{ k3d_version }}/k3d-linux-amd64"
+        dest: /usr/local/bin/k3d
+        mode: "0755"
+      when: k3d_current.rc != 0 or (k3d_version not in k3d_current.stdout)
+
+    - name: Check installed kubectl client version
+      ansible.builtin.command: kubectl version --client --output=yaml
+      register: kubectl_current
+      failed_when: false
+      changed_when: false
+
+    - name: Download kubectl SHA256 checksum
+      ansible.builtin.uri:
+        url: "https://dl.k8s.io/release/{{ kubectl_version }}/bin/linux/amd64/kubectl.sha256"
+        return_content: true
+      register: kubectl_sha256
+      when: kubectl_current.rc != 0 or (kubectl_version not in kubectl_current.stdout)
+
+    - name: Install standalone kubectl client CLI (for k3d/k3s clusters; no k8s server installed)
+      ansible.builtin.get_url:
+        url: "https://dl.k8s.io/release/{{ kubectl_version }}/bin/linux/amd64/kubectl"
+        dest: /usr/local/bin/kubectl
+        checksum: "sha256:{{ kubectl_sha256.content | trim }}"
+        mode: "0755"
+      when: kubectl_current.rc != 0 or (kubectl_version not in kubectl_current.stdout)
+
+    - name: Check installed helm version
+      ansible.builtin.command: helm version --short
+      register: helm_current
+      failed_when: false
+      changed_when: false
+
+    - name: Download helm SHA256 checksum
+      ansible.builtin.uri:
+        url: "https://get.helm.sh/helm-{{ helm_version }}-linux-amd64.tar.gz.sha256sum"
+        return_content: true
+      register: helm_sha256
+      when: helm_current.rc != 0 or (helm_version not in helm_current.stdout)
+
+    - name: Download and verify helm archive (Bonus)
+      ansible.builtin.get_url:
+        url: "https://get.helm.sh/helm-{{ helm_version }}-linux-amd64.tar.gz"
+        dest: "/tmp/helm-{{ helm_version }}-linux-amd64.tar.gz"
+        checksum: "sha256:{{ (helm_sha256.content | trim).split()[0] }}"
+        mode: "0644"
+      when: helm_current.rc != 0 or (helm_version not in helm_current.stdout)
+
+    - name: Extract helm binary to /usr/local/bin/helm
+      ansible.builtin.unarchive:
+        src: "/tmp/helm-{{ helm_version }}-linux-amd64.tar.gz"
+        dest: /usr/local/bin
+        remote_src: true
+        extra_opts:
+          - "--strip-components=1"
+          - "linux-amd64/helm"
+      when: helm_current.rc != 0 or (helm_version not in helm_current.stdout)
+
+    - name: Remove temporary helm archive
+      ansible.builtin.file:
+        path: "/tmp/helm-{{ helm_version }}-linux-amd64.tar.gz"
+        state: absent
