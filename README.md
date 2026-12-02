@@ -9,24 +9,38 @@ Yamata provisions a Debian 13 (Trixie) workstation for 42’s Inception-of-Thing
 - `/goinfre/$USER` writable with at least **25 GB** free space
 - CPU hardware virtualization (`VT-x` / `AMD-V`) and `/dev/vboxdrv` loaded
 
-## Quickstart
+## Typical workflow
 
-### 1. Base Box
+### First session on a lab machine
+
+Open a terminal on the lab host and clone Yamata into your workspace. Run the Make commands from the checkout:
+
 ```bash
-make up         # Downloads/verifies the v1.0.0 box when needed, then starts the workstation
+git clone https://github.com/hlaadiou/yamata.git
+cd yamata
+make doctor
+make up REBOOT=1
+make ssh
 ```
 
-After first provisioning, run `make halt && make start` before starting nested VirtualBox guests. The reboot applies the KVM module option configured by Ansible.
+`make doctor` checks the host prerequisites. On a fresh setup, `make up REBOOT=1` downloads and verifies the release box, boots and provisions the workstation, then reboots it to apply the KVM setting. It checks the guest tools and shared mount before you connect. If the release assets are unavailable and the host has Packer, run `make build` before retrying `make up REBOOT=1`.
 
-### 2. Work in the Outer VM
+### Work inside the workstation
+
+After `make ssh`, switch to the shared folder and select the part you are working on:
+
 ```bash
-make verify-workstation  # Verify nested VT-x, guest tools, and synced project
-make ssh                 # Enter iot-workstation and work inside /home/vagrant/project
+cd /home/vagrant/project
+ls
 ```
 
-For day-to-day use, `make start` starts an existing halted VM or resumes a paused VM without reprovisioning. Use `make up` for first-time setup or when bootstrap/provisioning is needed.
+The host's `yamata/project/` and the guest's `/home/vagrant/project/` show the same files. You can edit them with your host editor and run your project commands inside the VM. Yamata provides the tools and workspace. Its public repository ignores your exercise files, so track them in your own submission repository. For a browser on the host, start `make tunnel` in a second host terminal when you need access to services inside the VM.
 
-Inside `iot-workstation`, `./project` is synced to `/home/vagrant/project`. Its placeholder directories are ready for local work.
+### End the session and return later
+
+Type `exit` to leave the guest, then run `make halt` from the host checkout to shut down the VM. On your next session with the same machine and Yamata state, run `make start` and `make ssh`. This reuses the box and workstation without reprovisioning. Use `make status` if you are unsure whether the VM is running.
+
+If you ran plain `make up` for initial provisioning or just reprovisioned a running workstation, use `make reboot` to apply and verify the KVM setting.
 
 ### Using the same box for Parts 1 and 2
 
@@ -40,7 +54,7 @@ config.vm.box_download_checksum = "d2714adb0a2e29c10a6bb15b4d1fc4020a8b424b3b880
 ```
 
 
-### 3. Browser Access During Evaluations (`make tunnel`)
+### Browser access during evaluations (`make tunnel`)
 `iot-workstation` stays headless to save host RAM. When testing web endpoints inside the VM (`192.168.56.110` for Part 2, or `localhost:8888` / Argo CD / GitLab UIs for Part 3 / Bonus), run in another host terminal:
 ```bash
 make tunnel
@@ -73,20 +87,62 @@ make setup-goinfre
 source scripts/env.sh
 ```
 
-## Available `make` Targets
+## Available `make` targets
 
-| Target | Description |
-| :--- | :--- |
-| `make setup-goinfre` | Create isolated paths under `/goinfre/$USER/yamata` and set VirtualBox machinefolder |
-| `make box-add` | Verify and register the local or released `yamata/debian-trixie` box |
-| `make up` | Bootstrap the box if needed, create/provision the VM if needed, and start it |
-| `make start` | Start a halted or resume a paused existing VM without bootstrapping/provisioning |
-| `make provision` | Run/re-run `ansible_local` in the workstation |
-| `make verify-workstation` | Verify nested VT-x and all installed workstation tools without `sudo` |
-| `make ssh` / `make status` | SSH into or check status of `iot-workstation` |
-| `make tunnel` | Forward `8888`, `8080`, and SOCKS5 `1080` to host |
-| `make halt` / `make destroy` | Stop or destroy `iot-workstation` (never modifies `project/`) |
-| `make check-home` | Show top disk consumers in `~` and flag stray VM/Packer/Vagrant folders |
+### Everyday use
+
+| Command | What it does |
+| --- | --- |
+| `make help` | List commands. This is the default when you run plain `make`. |
+| `make up` | Register the box if needed and start the workstation, provisioning it on first creation. |
+| `make up REBOOT=1` | Run startup, reboot to apply the KVM setting, and verify the guest. |
+| `make start` | Start or resume an existing workstation without provisioning. |
+| `make reboot` | Restart the running workstation without provisioning, then verify the guest. |
+| `make ssh` | Open a shell inside the workstation. |
+| `make status` | Show the workstation state. |
+| `make halt` | Shut down the workstation. |
+| `make provision` | Rerun Ansible provisioning in the workstation. |
+| `make verify-workstation` | Check guest tools, nested virtualization, the live KVM setting when available, and the shared folder. |
+| `make tunnel` | Forward host ports 8888 and 8080 and open a SOCKS5 proxy on port 1080. |
+
+### Build and diagnostics
+
+| Command | What it does |
+| --- | --- |
+| `make doctor` | Check peer install prerequisites and audit home disk usage. |
+| `make doctor-build` | Check build prerequisites, validate the Packer template, and audit home disk usage. |
+| `make preflight` | Check host prerequisites and base box availability for workstation setup. |
+| `make preflight-build` | Check host prerequisites for building the box. |
+| `make setup-goinfre` | Initialize isolated Yamata paths and set the VirtualBox machine folder. |
+| `make check-home` | Show home disk usage and flag VM or builder paths outside the isolated state. |
+| `make validate` | Check Packer formatting, initialize plugins, and validate the template. |
+| `make build` | Build the Debian box locally and generate its checksum. |
+| `make verify-box` | Check the local box archive and write its SHA-256 checksum. |
+| `make box-add` | Verify and register the local build or release box. |
+| `make rebuild` | Clean local builder artifacts, then build the box again. |
+
+### Cleanup
+
+| Command | What it does |
+| --- | --- |
+| `make clean-release` | Remove cached release assets and partial downloads. |
+| `make clean-packer-cache` | Remove the Packer download cache. |
+| `make clean-build` | Remove the Packer builder VM and local build artifacts. |
+| `make destroy` | Destroy the workstation while keeping cached boxes and downloads. |
+| `make reset` | Preview full cleanup. Run `make reset CONFIRM=1` to remove Yamata state while preserving `project/`. |
+
+### Remove all Yamata state
+
+Exit the guest shell, stop any running `make tunnel` with Ctrl+C, and run these commands from the host checkout:
+
+```bash
+make reset
+make reset CONFIRM=1
+```
+
+The first command previews the reset. The second destroys the workstation, unregisters the Yamata builder if present, and removes Yamata's boxes, caches, logs, and VM metadata under `/goinfre/$USER/yamata`. Files stored only inside the VM are lost.
+
+**Keep the host checkout and its `project/` folder.** Reset targets Yamata's dedicated state directory. It refuses to proceed if `project/` resolves inside that directory or the state directory falls inside `project/`. If you want to remove the checkout itself, leave it in place until your project files have been moved somewhere you intend to keep. VirtualBox, Vagrant, and Packer on the host are shared tools and stay installed.
 
 ## Troubleshooting
 

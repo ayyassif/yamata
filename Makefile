@@ -22,35 +22,31 @@ RELEASE_BOX := $(IOT_GOINFRE_ROOT)/release/debian-trixie.box
 RELEASE_SHA256 := $(RELEASE_BOX).sha256
 RELEASE_BOX_URL := https://github.com/hlaadiou/yamata/releases/download/v1.0.0/debian-trixie.box
 RELEASE_BOX_DIGEST := d2714adb0a2e29c10a6bb15b4d1fc4020a8b424b3b880844277441cb876af2b7
-RELEASE_SHA256_URL := $(RELEASE_BOX_URL).sha256
 
 .PHONY: help setup-goinfre preflight preflight-build validate build verify-box rebuild clean-build check-home doctor \
-	box-add up start provision verify-workstation tunnel ssh status halt destroy
+	box-add up start reboot provision verify-workstation tunnel ssh status halt destroy \
+	doctor-build clean-release clean-packer-cache reset
 
 help:
-	@echo "Environment"
-	@echo "  doctor             Check host requirements, Packer template, and home quota"
-	@echo "  setup-goinfre      Create isolated paths under $(IOT_GOINFRE_ROOT)"
-	@echo "  check-home         Audit home usage and stray VM/Packer/Vagrant paths"
-	@echo ""
-	@echo "Base box"
-	@echo "  validate           Format and validate the Packer template"
-	@echo "  build              Build the Debian base box locally"
-	@echo "  verify-box         Verify the box archive and write a portable checksum"
-	@echo "  rebuild            Remove only the Packer builder artifacts and rebuild"
-	@echo "  clean-build        Remove the registered Packer builder and build outputs"
-	@echo "  box-add            Verify and register the local or released base box"
-	@echo ""
-	@echo "Workstation"
-	@echo "  up                 Bootstrap if needed, provision if new, and start"
-	@echo "  start              Start/resume an existing VM without provisioning"
-	@echo "  provision          Re-run Ansible provisioning"
-	@echo "  verify-workstation Verify guest tools, nested VT-x, and synced project"
-	@echo "  ssh                Open a shell in the workstation"
-	@echo "  status             Show workstation status"
-	@echo "  tunnel             Forward browser ports and open SOCKS5 proxy"
-	@echo "  halt               Gracefully stop the workstation"
-	@echo "  destroy            Destroy the VM without touching ./project"
+	@printf '%s\n' 'Workstation' \
+		'  up REBOOT=1        Install/start, reboot for KVM, and verify' \
+		'  up / start        Bootstrap / start an existing workstation' \
+		'  ssh / status      Connect / show VM state' \
+		'  halt / reboot     Stop / restart the running workstation' \
+		'  verify-workstation  Check guest tools and shared folder' \
+		'  provision / tunnel  Reprovision / open local forwards' \
+		'  doctor            Diagnose peer installation' \
+		'' 'Build and maintenance' \
+		'  doctor-build / validate  Check Packer prerequisites / template' \
+		'  build / rebuild   Build a box / clean and build' \
+		'  verify-box / box-add  Verify a local box / register a box' \
+		'  setup-goinfre / check-home  Initialize paths / audit disk usage' \
+		'' 'Cleanup' \
+		'  clean-release     Remove cached release downloads' \
+		'  clean-packer-cache  Remove the Packer download cache' \
+		'  clean-build       Remove builder and build artifacts' \
+		'  destroy           Destroy only the workstation' \
+		'  reset CONFIRM=1   Destroy Yamata VMs and remove all Yamata state'
 
 setup-goinfre:
 	@./scripts/env.sh
@@ -77,7 +73,8 @@ verify-box:
 	@cat "$(BOX_SHA256)"
 	@df -Ph "$$HOME" | awk 'NR==2 {printf "Home (~) usage: %s used / %s total (%s, %s free)\n", $$3, $$2, $$5, $$4}'
 
-rebuild: clean-build build
+rebuild: clean-build
+	@$(MAKE) --no-print-directory build
 
 clean-build:
 	@if command -v VBoxManage >/dev/null 2>&1; then \
@@ -99,41 +96,12 @@ check-home:
 		if [ -e "$$p" ]; then echo "[FOUND] $$p ($$(du -sh "$$p" 2>/dev/null | cut -f1))"; else echo "[CLEAN] $$p"; fi; \
 	done
 
-doctor: preflight-build validate check-home
+doctor: preflight check-home
+
+doctor-build: preflight-build validate check-home
 
 box-add: setup-goinfre
-	@set -euo pipefail; \
-	if [ -s "$(BOX_OUTPUT)" ]; then \
-		box="$(BOX_OUTPUT)"; checksum="$(BOX_SHA256)"; \
-	elif [ -s "$(RELEASE_BOX)" ]; then \
-		box="$(RELEASE_BOX)"; checksum="$(RELEASE_SHA256)"; \
-	else \
-		box="$(RELEASE_BOX)"; checksum="$(RELEASE_SHA256)"; \
-	fi; \
-	if [ "$$box" = "$(RELEASE_BOX)" ]; then \
-		tmp_checksum="$${checksum}.part.$$$$"; tmp_box="$${box}.part.$$$$"; \
-		trap 'rm -f "$$tmp_checksum" "$$tmp_box"' EXIT; \
-		if [ ! -s "$$checksum" ]; then \
-			echo "Downloading checksum into $(IOT_GOINFRE_ROOT)..."; \
-			curl -fL --retry 3 --output "$$tmp_checksum" "$(RELEASE_SHA256_URL)"; \
-			mv "$$tmp_checksum" "$$checksum"; \
-		fi; \
-		if [ ! -s "$$box" ]; then \
-			echo "Downloading released base box into $(IOT_GOINFRE_ROOT)..."; \
-			curl -fL --retry 3 --output "$$tmp_box" "$(RELEASE_BOX_URL)"; \
-			mv "$$tmp_box" "$$box"; \
-		fi; \
-	fi; \
-	if [ "$$box" = "$(RELEASE_BOX)" ]; then \
-		printf "%s  %s\n" "$(RELEASE_BOX_DIGEST)" "$$box" | sha256sum -c -; \
-	fi; \
-	if [ -s "$$checksum" ]; then \
-		(cd "$$(dirname "$$box")" && sha256sum -c "$$(basename "$$checksum")"); \
-	elif [ "$$box" = "$(RELEASE_BOX)" ]; then \
-		echo "ERROR: Missing checksum for released box: $$checksum" >&2; exit 1; \
-	fi; \
-	tar -tzf "$$box" >/dev/null || { echo "ERROR: Invalid box archive: $$box" >&2; exit 1; }; \
-	vagrant box add --force "$(BOX_NAME)" "$$box"
+	@bash scripts/box-add.sh "$(BOX_NAME)" "$(BOX_OUTPUT)" "$(RELEASE_BOX)" "$(RELEASE_BOX_URL)" "$(RELEASE_BOX_DIGEST)"
 
 define ensure_vboxsvc
 	@if command -v VBoxManage >/dev/null 2>&1; then \
@@ -142,19 +110,37 @@ define ensure_vboxsvc
 endef
 
 up: preflight
-	@if ! vagrant box list 2>/dev/null | grep -qE '^$(BOX_NAME)[[:space:]]'; then \
+	@if vagrant box list | awk '$$1 == "$(BOX_NAME)" && $$2 ~ /^[(]virtualbox,/ { found=1 } END { exit !found }'; then \
+		echo "Using installed VirtualBox box $(BOX_NAME)"; \
+	else \
 		$(MAKE) --no-print-directory box-add; \
 	fi
 	$(ensure_vboxsvc)
 	vagrant up
+ifeq ($(REBOOT),1)
+	@$(MAKE) --no-print-directory reboot
+else
+	@echo "After first provisioning, run 'make reboot' to apply and verify the KVM setting."
+endif
+
+reboot: setup-goinfre
+	$(ensure_vboxsvc)
+	@set -euo pipefail; \
+	state=$$(vagrant status --machine-readable | awk -F, '$$3 == "state" { print $$4 }'); \
+	if [[ "$$state" != running ]]; then \
+		echo "Workstation is not running. Use 'make up REBOOT=1' or 'make start' first." >&2; exit 1; \
+	fi
+	vagrant halt
+	vagrant up --no-provision
+	@$(MAKE) --no-print-directory verify-workstation
 
 start: setup-goinfre
-	@$(ensure_vboxsvc)
+	$(ensure_vboxsvc)
 	@state="$$(vagrant status --machine-readable | awk -F, '$$3 == "state" { print $$4; exit }')"; \
 	if [ -z "$$state" ] || [ "$$state" = "not_created" ]; then \
 		echo "ERROR: iot-workstation does not exist; run 'make up' to create it." >&2; exit 1; \
 	fi
-	vagrant up
+	vagrant up --no-provision
 
 provision: preflight
 	$(ensure_vboxsvc)
@@ -162,26 +148,7 @@ provision: preflight
 
 verify-workstation: setup-goinfre
 	$(ensure_vboxsvc)
-	vagrant ssh -c '\
-		set -e; \
-		. /etc/os-release; \
-		test "$$VERSION_CODENAME" = trixie; \
-		echo "Guest OS:   $$PRETTY_NAME"; \
-		vtx=$$(grep -Ec "(vmx|svm)" /proc/cpuinfo); \
-		echo "Nested VT-x cores: $$vtx"; \
-		test "$$vtx" -ge 2; \
-		VBoxManage list hostinfo >/dev/null; \
-		VBoxManage --version; \
-		vagrant --version; \
-		docker info --format "Docker server {{.ServerVersion}}"; \
-		k3d --version; \
-		kubectl version --client; \
-		helm version --short; \
-		test -f /etc/vbox/networks.conf; \
-		mountpoint -q /home/vagrant/project || { echo "Project shared folder is not mounted" >&2; exit 1; }; \
-		echo "Synced /home/vagrant/project:"; \
-		ls -la /home/vagrant/project \
-	'
+	vagrant ssh -c "$$(cat scripts/verify-workstation.sh)"
 
 tunnel: setup-goinfre
 	@echo "Opening SSH SOCKS5 proxy on 127.0.0.1:1080 and forwards 8888, 8080 (Ctrl+C to close)..."
@@ -202,3 +169,15 @@ halt: setup-goinfre
 destroy: setup-goinfre
 	$(ensure_vboxsvc)
 	vagrant destroy -f
+
+
+clean-release:
+	@printf 'Removing %s and its checksum and partial downloads\n' "$(RELEASE_BOX)"
+	@rm -f -- "$(RELEASE_BOX)" "$(RELEASE_SHA256)" "$(RELEASE_BOX)".part.* "$(RELEASE_SHA256)".part.*
+
+clean-packer-cache:
+	@printf 'Removing %s\n' "$(PACKER_CACHE_DIR)"
+	@rm -rf -- "$(PACKER_CACHE_DIR)"
+
+reset:
+	@bash scripts/reset.sh "$(CONFIRM)"

@@ -163,7 +163,7 @@ if [[ "$MODE" == "up" ]]; then
   elif curl -fsIL --max-time 10 "$RELEASE_BOX_URL" >/dev/null 2>&1; then
     pass "Published base-box release is reachable"
   else
-    fail "Missing 'yamata/debian-trixie' box and local artifacts; check the release assets at $RELEASE_BOX_URL"
+    fail "Missing 'yamata/debian-trixie' box and local artifacts; could not reach $RELEASE_BOX_URL; run make build to build locally"
   fi
 fi
 
