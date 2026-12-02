@@ -2,6 +2,9 @@
 set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive
 
+install -D -o root -g root -m 0644 /tmp/yamata-kvm.cfg /etc/default/grub.d/90-yamata-kvm.cfg
+update-grub
+
 # 1. Install Vagrant's default public key (Vagrant rotates this on first `vagrant up`)
 mkdir -p /home/vagrant/.ssh
 chmod 0700 /home/vagrant/.ssh

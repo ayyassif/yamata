@@ -26,6 +26,11 @@ variable "user" {
   default = env("USER")
 }
 
+variable "build_version" {
+  type    = string
+  default = "v1.0.1"
+}
+
 locals {
   goinfre_dir = "/goinfre/${var.user}/yamata/packer/build"
 }
@@ -79,6 +84,11 @@ source "virtualbox-iso" "debian" {
 build {
   sources = ["source.virtualbox-iso.debian"]
 
+  provisioner "file" {
+    source      = "scripts/yamata-kvm.cfg"
+    destination = "/tmp/yamata-kvm.cfg"
+  }
+
   provisioner "shell" {
     execute_command = "echo 'vagrant' | {{.Vars}} sudo -S -E bash '{{.Path}}'"
     script          = "scripts/base-setup.sh"
@@ -86,6 +96,6 @@ build {
 
   post-processor "vagrant" {
     compression_level = 9
-    output            = "${local.goinfre_dir}/debian-trixie.box"
+    output            = "${local.goinfre_dir}/${var.build_version}/debian-trixie.box"
   }
 }

@@ -19,11 +19,11 @@ Open a terminal on the lab host and clone Yamata into your workspace. Run the Ma
 git clone https://github.com/hlaadiou/yamata.git
 cd yamata
 make doctor
-make up REBOOT=1
+make up
 make ssh
 ```
 
-`make doctor` checks the host prerequisites. On a fresh setup, `make up REBOOT=1` downloads and verifies the release box, boots and provisions the workstation, then reboots it to apply the KVM setting. It checks the guest tools and shared mount before you connect. If the release assets are unavailable and the host has Packer, run `make build` before retrying `make up REBOOT=1`.
+`make doctor` checks the host prerequisites. On a fresh setup, `make up` downloads and verifies the release box, then boots and provisions the workstation. Fresh `v1.0.1` workstations can run nested VirtualBox on the first boot. To use a local build, run `make build` before creating the workstation with `make up`.
 
 ### Work inside the workstation
 
@@ -40,17 +40,17 @@ The host's `yamata/project/` and the guest's `/home/vagrant/project/` show the s
 
 Type `exit` to leave the guest, then run `make halt` from the host checkout to shut down the VM. On your next session with the same machine and Yamata state, run `make start` and `make ssh`. This reuses the box and workstation without reprovisioning. Use `make status` if you are unsure whether the VM is running.
 
-If you ran plain `make up` for initial provisioning or just reprovisioned a running workstation, use `make reboot` to apply and verify the KVM setting.
+To update an existing workstation, update the checkout to `v1.0.1`, start the workstation if stopped, and run `make provision`. If provisioning reports that the running kernel still needs the KVM setting, run `make reboot` once. This applies the setting in place and verifies the guest tools and shared mount.
 
 ### Using the same box for Parts 1 and 2
 
 Put these settings inside the `Vagrant.configure` block of each part's Vagrantfile, alongside the part's machine definitions and K3s provisioning.
 
 ```ruby
-config.vm.box = "yamata/debian-trixie"
-config.vm.box_url = "https://github.com/hlaadiou/yamata/releases/download/v1.0.0/debian-trixie.box"
+config.vm.box = "yamata/debian-trixie-v1.0.1"
+config.vm.box_url = "https://github.com/hlaadiou/yamata/releases/download/v1.0.1/debian-trixie.box"
 config.vm.box_download_checksum_type = "sha256"
-config.vm.box_download_checksum = "d2714adb0a2e29c10a6bb15b4d1fc4020a8b424b3b880844277441cb876af2b7"
+config.vm.box_download_checksum = "4a19c4a177513dc30f0c191b13e740feb607b7ee908e2cdf0de7fe49635eac00"
 ```
 
 
@@ -78,7 +78,7 @@ Running via `make` automatically exports all heavy paths into `/goinfre/$USER/ya
 | `VAGRANT_DOTFILE_PATH` | `$IOT_GOINFRE_ROOT/vagrant/state/yamata-workstation-trixie` | Local Vagrant instance metadata |
 | Release downloads | `$IOT_GOINFRE_ROOT/release` | Downloaded box and checksum, verified before registration |
 
-`make box-add` downloads the published box and `.sha256` sidecar on a fresh setup, verifies the pinned SHA-256, and registers the box. The release asset is pinned to `v1.0.0`; its direct URL is also configured in `Vagrantfile` for standard Vagrant behavior.
+`make box-add` downloads the published box and `.sha256` sidecar on a fresh setup, verifies the pinned SHA-256, and registers the box. The release asset is pinned to `v1.0.1`; `box-release.env` supplies the version and digest used by both Make and Vagrant.
 
 If you invoke `packer`, `vagrant`, or `VBoxManage` directly outside `make`, initialize the isolated paths and Vagrant wrapper once, then load the environment in your shell:
 
@@ -95,7 +95,7 @@ source scripts/env.sh
 | --- | --- |
 | `make help` | List commands. This is the default when you run plain `make`. |
 | `make up` | Register the box if needed and start the workstation, provisioning it on first creation. |
-| `make up REBOOT=1` | Run startup, reboot to apply the KVM setting, and verify the guest. |
+| `make up REBOOT=1` | Explicitly reboot after startup and verify the guest. |
 | `make start` | Start or resume an existing workstation without provisioning. |
 | `make reboot` | Restart the running workstation without provisioning, then verify the guest. |
 | `make ssh` | Open a shell inside the workstation. |

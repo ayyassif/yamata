@@ -17,6 +17,7 @@ if [[ -s "$local_box" ]]; then
 fi
 
 echo "Using release box: $url"
+mkdir -p "$(dirname "$release_box")"
 checksum="$release_box.sha256"
 box_tmp="$release_box.part.$$"
 checksum_tmp="$checksum.part.$$"

@@ -9,20 +9,44 @@
     helm_version: "v3.17.0"
     swapfile_path: "/swapfile"
 
-  handlers:
-    - name: Refresh initramfs for KVM module options
-      ansible.builtin.command: update-initramfs -u -k all
-
   tasks:
-    - name: Allow VirtualBox to use hardware virtualization when KVM is idle
+    - name: Ensure the GRUB drop-in directory exists
+      ansible.builtin.file:
+        path: /etc/default/grub.d
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Configure KVM for nested VirtualBox at boot
       ansible.builtin.copy:
-        dest: /etc/modprobe.d/iot-workstation-kvm.conf
+        src: ../packer/scripts/yamata-kvm.cfg
+        dest: /etc/default/grub.d/90-yamata-kvm.cfg
         owner: root
         group: root
         mode: "0644"
-        content: |
-          options kvm enable_virt_at_load=0
-      notify: Refresh initramfs for KVM module options
+      register: kvm_grub_dropin
+
+    - name: Check whether generated GRUB configuration contains the KVM option
+      ansible.builtin.command: grep -Fq kvm.enable_virt_at_load=0 /boot/grub/grub.cfg
+      register: kvm_grub_config
+      changed_when: false
+      failed_when: kvm_grub_config.rc > 1
+      check_mode: false
+
+    - name: Regenerate GRUB configuration
+      ansible.builtin.command: update-grub
+      when: kvm_grub_dropin.changed or kvm_grub_config.rc == 1
+
+    - name: Read the running kernel command line
+      ansible.builtin.slurp:
+        src: /proc/cmdline
+      register: kernel_cmdline
+
+    - name: Report when the KVM boot setting needs a reboot
+      ansible.builtin.debug:
+        msg: "Run 'make reboot' from the host to activate the KVM boot setting."
+      when: "'kvm.enable_virt_at_load=0' not in (kernel_cmdline.content | b64decode).split()"
 
     - name: Install base utilities and generic amd64 kernel headers
       ansible.builtin.apt:
