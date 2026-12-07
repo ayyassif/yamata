@@ -23,13 +23,38 @@ case "$checkout/" in
   "$root/"*) echo "Refusing reset: checkout is inside the state directory." >&2; exit 1 ;;
 esac
 
-project=$(realpath -m -- "$checkout/project")
-case "$project/" in
-  "$root/"*) echo "Refusing reset: project/ resolves inside the state directory." >&2; exit 1 ;;
-esac
-case "$root/" in
-  "$project/"*) echo "Refusing reset: the state directory resolves inside project/." >&2; exit 1 ;;
-esac
+check_project_overlap() {
+  local project
+  IFS= read -r -d '' project < <(realpath -mz -- "$1") || exit 1
+  case "${project%/}/" in
+    "$root/"*) echo "Refusing reset: $1 resolves inside the state directory." >&2; exit 1 ;;
+  esac
+  case "$root/" in
+    "${project%/}/"*) echo "Refusing reset: the state directory resolves inside $1." >&2; exit 1 ;;
+  esac
+}
+
+check_project_overlap "$checkout/project"
+settings="$checkout/.yamata-project"
+if [[ -e "$settings" || -L "$settings" ]]; then
+  if [[ ! -f "$settings" || ! -r "$settings" ]] ||
+     IFS= read -r -d '' _ < "$settings" ||
+     ! mapfile -t paths < "$settings"; then
+    echo "Refusing reset: expected a readable path file at $settings." >&2
+    exit 1
+  fi
+  path=${paths[0]-}
+  path=${path%$'\r'}
+  if [[ "${#paths[@]}" != 1 || "$path" != /* ]]; then
+    echo "Refusing reset: $settings must contain one absolute path to a solutions directory." >&2
+    exit 1
+  fi
+  if [[ ! -d "$path" ]]; then
+    echo "Refusing reset: directory in $settings does not exist: $path" >&2
+    exit 1
+  fi
+  check_project_overlap "$path"
+fi
 
 echo "Reset destroys the Yamata workstation and builder and removes $root."
 if [[ "${1:-}" != 1 ]]; then

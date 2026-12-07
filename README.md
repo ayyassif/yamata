@@ -1,6 +1,6 @@
 # Yamata
 
-Yamata provisions a Debian 13 (Trixie) workstation for 42’s Inception-of-Things project. Run `make up` to download the prebuilt VirtualBox image and provision the workstation with Ansible. Local work goes in `project/`, which is shared with the VM.
+Yamata provisions a Debian 13 (Trixie) workstation for 42’s Inception-of-Things project. Run `make up` to download the prebuilt VirtualBox image and provision the workstation with Ansible. Yamata shares its starter `project/` directory or your separate solutions checkout with the VM.
 
 ## Prerequisites
 
@@ -34,7 +34,19 @@ cd /home/vagrant/project
 ls
 ```
 
-The host's `yamata/project/` and the guest's `/home/vagrant/project/` show the same files. You can edit them with your host editor and run your project commands inside the VM. Yamata provides the tools and workspace. Its public repository ignores your exercise files, so track them in your own submission repository. For a browser on the host, start `make tunnel` in a second host terminal when you need access to services inside the VM.
+The guest's `/home/vagrant/project/` shows the selected host workspace. You can edit it with your host editor and run your project commands inside the VM. For a browser on the host, start `make tunnel` in a second host terminal when you need access to services inside the VM.
+
+### Connect a separate solutions checkout
+
+Put `p1/`, `p2/`, `p3/`, and `bonus/` at the root of your solutions repository. From the Yamata checkout, record its absolute path in the Git-ignored `.yamata-project` file:
+
+```bash
+printf '%s\n' '/home/me/work/iot-solutions' > .yamata-project
+```
+
+Use your actual path. Paths with spaces work, and the file should contain just the path on one line. If you already have work in Yamata's `project/`, copy it into the solutions checkout and verify it before switching. Commit solution changes from the solutions checkout.
+
+For a new VM, run `make up`. If the VM is running, run `make halt` and then `make start` to apply the new mount. If it is already stopped, run `make start`. The guest path is still `/home/vagrant/project`. Remove `.yamata-project` and restart the VM to return to the starter folders.
 
 ### End the session and return later
 
@@ -129,7 +141,7 @@ source scripts/env.sh
 | `make clean-packer-cache` | Remove the Packer download cache. |
 | `make clean-build` | Remove the Packer builder VM and local build artifacts. |
 | `make destroy` | Destroy the workstation while keeping cached boxes and downloads. |
-| `make reset` | Preview full cleanup. Run `make reset CONFIRM=1` to remove Yamata state while preserving `project/`. |
+| `make reset` | Preview full cleanup. Run `make reset CONFIRM=1` to remove Yamata state while preserving your host workspace. |
 
 ### Remove all Yamata state
 
@@ -142,7 +154,7 @@ make reset CONFIRM=1
 
 The first command previews the reset. The second destroys the workstation, unregisters the Yamata builder if present, and removes Yamata's boxes, caches, logs, and VM metadata under `/goinfre/$USER/yamata`. Files stored only inside the VM are lost.
 
-**Keep the host checkout and its `project/` folder.** Reset targets Yamata's dedicated state directory. It refuses to proceed if `project/` resolves inside that directory or the state directory falls inside `project/`. If you want to remove the checkout itself, leave it in place until your project files have been moved somewhere you intend to keep. VirtualBox, Vagrant, and Packer on the host are shared tools and stay installed.
+Reset targets Yamata's dedicated state directory. It refuses to proceed if the state directory overlaps either the starter `project/` or the configured solutions checkout, including through symlinks. If you want to remove the Yamata checkout itself, first move any work stored in its `project/` somewhere you intend to keep. VirtualBox, Vagrant, and Packer on the host are shared tools and stay installed.
 
 ## Troubleshooting
 

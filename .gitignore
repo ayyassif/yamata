@@ -9,9 +9,11 @@ crash.log
 
 # Vagrant local runtime state
 .vagrant/
+/.yamata-project
 
 # School-provided subject material
 subject/
+docs/
 todo
 
 # Keep workspace placeholders tracked but prevent accidental project uploads
