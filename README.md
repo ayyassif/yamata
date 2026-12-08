@@ -62,7 +62,7 @@ This step is optional. To run the Make targets without changing into the checkou
 bash yamata --install
 ```
 
-It adds the checkout to your `PATH` with one marked line in `~/.zshrc` (or `~/.bashrc` for other shells) and needs no root or sudo. Open a new terminal, then use `yamata` in place of `make` from any directory:
+It adds the checkout to your `PATH` with one marked line in `~/.zshrc`, or in `~/.bashrc` if your login shell is bash, and needs no root or sudo. For any other shell, `--install` stops without changing anything; add the checkout to `PATH` in that shell's startup file yourself. Open a new terminal, then use `yamata` in place of `make` from any directory:
 
 ```bash
 yamata up

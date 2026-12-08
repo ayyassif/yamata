@@ -14,19 +14,41 @@ root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 self="$root/$(basename -- "${BASH_SOURCE[0]}")"
 MARK='# added by yamata --install'
 
-case "${SHELL:-}" in
-	*/zsh) rc="$HOME/.zshrc" ;;
-	*)     rc="$HOME/.bashrc" ;;
-esac
+# Remove the line that --install added, from each supported startup file.
+remove_path_lines() {
+	local file tmp
+	for file in "$HOME/.zshrc" "$HOME/.bashrc"; do
+		if [ -f "$file" ] && grep -qF -- "$MARK" "$file"; then
+			tmp="$(mktemp)"
+			grep -vF -- "$MARK" "$file" > "$tmp" || true
+			cat -- "$tmp" > "$file"
+			rm -f -- "$tmp"
+		fi
+	done
+}
 
-remove_path_line() {
-	local tmp
-	if [ -f "$rc" ] && grep -qF -- "$MARK" "$rc"; then
-		tmp="$(mktemp)"
-		grep -vF -- "$MARK" "$rc" > "$tmp" || true
-		cat -- "$tmp" > "$rc"
-		rm -f -- "$tmp"
+install_path() {
+	local rc
+	case "${SHELL:-}" in
+		*/zsh)  rc="$HOME/.zshrc" ;;
+		*/bash) rc="$HOME/.bashrc" ;;
+		*)
+			echo "yamata: --install supports zsh and bash, but your login shell is '${SHELL:-unknown}'." >&2
+			echo "        Add this folder to PATH in your shell's startup file yourself: $root" >&2
+			exit 1
+			;;
+	esac
+
+	chmod u+x -- "$self"
+	remove_path_lines   # replaces an older line, e.g. after moving the checkout
+	if [ -s "$rc" ] && [ -n "$(tail -c1 -- "$rc")" ]; then echo >> "$rc"; fi
+	# %q quotes the path for the shell, so characters such as $ ( ) " in it are never run.
+	printf 'export PATH=%q:"$PATH" %s\n' "$root" "$MARK" >> "$rc"
+	echo "Added $root to PATH in $rc"
+	if grep -qE '^[[:space:]]*yamata[[:space:]]*\(\)' "$rc"; then
+		echo "WARNING: $rc defines a yamata() function; delete that line or it will override this command." >&2
 	fi
+	echo "Open a new terminal, then try: yamata status"
 }
 
 # Print VS Code's command: $YAMATA_CODE, `code` on PATH, a usual install
@@ -90,19 +112,25 @@ open_in_vscode() {
 	mv -f -- "$generated.tmp" "$generated"
 
 	# ssh and VS Code read ~/.ssh/config, so include the entry from there.
-	# An Include line must come before any Host block, so it goes at the top.
+	# The Include must be the first line: below a Host or Match block it can be
+	# skipped, and ssh keeps the first value it reads for each setting.
 	if [ ! -d "$HOME/.ssh" ]; then
 		mkdir -m 700 -- "$HOME/.ssh"
 	fi
 	if [ ! -e "$user_config" ]; then
 		(umask 077 && printf '%s\n' "$include_line" > "$user_config")
 		echo "Created $user_config with: $include_line"
-	elif ! grep -qxF -- "$include_line" "$user_config"; then
+	elif [ "$(head -n 1 -- "$user_config")" != "$include_line" ] ||
+		[ "$(grep -cxF -- "$include_line" "$user_config")" != 1 ]; then
+		# Put one copy first and drop the others, keeping every other line.
 		tmp="$(mktemp)"
-		{ printf '%s\n\n' "$include_line"; cat -- "$user_config"; } > "$tmp"
+		{
+			printf '%s\n\n' "$include_line"
+			{ grep -vxF -- "$include_line" "$user_config" || true; } | sed '/./,$!d'
+		} > "$tmp"
 		cat -- "$tmp" > "$user_config"
 		rm -f -- "$tmp"
-		echo "Added to the top of $user_config: $include_line"
+		echo "Put $include_line at the top of $user_config"
 	fi
 
 	if ! "$code" --list-extensions 2>/dev/null | grep -qixF -- "$extension"; then
@@ -130,20 +158,12 @@ case "${1:-}" in
 		exit 0
 		;;
 	--install)
-		chmod u+x -- "$self"
-		remove_path_line   # replaces an older line, e.g. after moving the checkout
-		if [ -s "$rc" ] && [ -n "$(tail -c1 -- "$rc")" ]; then echo >> "$rc"; fi
-		printf 'export PATH="%s:$PATH" %s\n' "$root" "$MARK" >> "$rc"
-		echo "Added $root to PATH in $rc"
-		if grep -qE '^[[:space:]]*yamata[[:space:]]*\(\)' "$rc"; then
-			echo "WARNING: $rc defines a yamata() function; delete that line or it will override this command." >&2
-		fi
-		echo "Open a new terminal, then try: yamata status"
+		install_path
 		exit 0
 		;;
 	--uninstall)
-		remove_path_line
-		echo "Removed the yamata PATH line from $rc"
+		remove_path_lines
+		echo "Removed the yamata PATH line from ~/.zshrc and ~/.bashrc"
 		exit 0
 		;;
 	code)
