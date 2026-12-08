@@ -54,6 +54,42 @@ Type `exit` to leave the guest, then run `make halt` from the host checkout to s
 
 To update an existing workstation, update the checkout to `v1.0.1`, start the workstation if stopped, and run `make provision`. If provisioning reports that the running kernel still needs the KVM setting, run `make reboot` once. This applies the setting in place and verifies the guest tools and shared mount.
 
+### Run Yamata commands from any directory
+
+This step is optional. To run the Make targets without changing into the checkout, run this once from the checkout:
+
+```bash
+bash yamata --install
+```
+
+It adds the checkout to your `PATH` with one marked line in `~/.zshrc` (or `~/.bashrc` for other shells) and needs no root or sudo. Open a new terminal, then use `yamata` in place of `make` from any directory:
+
+```bash
+yamata up
+yamata ssh
+yamata reset CONFIRM=1
+```
+
+`yamata` runs `make -C` on the checkout, so every target and variable works as it does with `make`. `yamata --help` (or plain `yamata`) shows the Make help followed by the `yamata` commands. If you move the checkout, run `bash yamata --install` again from its new location. Run `yamata --uninstall` to remove the `PATH` line.
+
+### Open the workstation in VS Code (`yamata code`)
+
+With the workstation running, run:
+
+```bash
+yamata code
+```
+
+This opens VS Code on the host, connected to `iot-workstation` over SSH, in `/home/vagrant/project`. The integrated terminal and extensions run inside the VM. If VS Code asks for the remote platform, choose Linux. The first connection installs the VS Code Server inside the VM, so it takes longer.
+
+`yamata code` installs VS Code's Remote - SSH extension if it is missing. On every run it writes the VM's SSH entry to `$IOT_GOINFRE_ROOT/ssh/config`, so the entry follows the VM's current port and key. The first run also adds one `Include` line for that entry at the top of `~/.ssh/config`, so `ssh iot-workstation` works from a host terminal too. `make reset` removes the entry; the `Include` line then does nothing and can stay.
+
+`yamata code` looks for VS Code on your `PATH`, in the usual snap, `.deb`, and Flatpak locations, and in any VS Code window that is open. If it reports that VS Code was not found, open a VS Code window and run it again, or set `YAMATA_CODE` to VS Code's `code` command:
+
+```bash
+YAMATA_CODE=/path/to/VSCode-linux-x64/bin/code yamata code
+```
+
 ### Using the same box for Parts 1 and 2
 
 Put these settings inside the `Vagrant.configure` block of each part's Vagrantfile, alongside the part's machine definitions and K3s provisioning.
