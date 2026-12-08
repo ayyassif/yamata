@@ -62,7 +62,7 @@ This step is optional. To run the Make targets without changing into the checkou
 bash yamata --install
 ```
 
-It adds the checkout to your `PATH` with one marked line in `~/.zshrc`, or in `~/.bashrc` if your login shell is bash, and needs no root or sudo. For any other shell, `--install` stops without changing anything; add the checkout to `PATH` in that shell's startup file yourself. Open a new terminal, then use `yamata` in place of `make` from any directory:
+It adds the checkout to your `PATH` with one marked line in `~/.zshrc` for zsh. For Bash, it adds the line to `~/.bashrc` for interactive non-login shells and to the active Bash login profile (`~/.bash_profile`, `~/.bash_login`, or `~/.profile`) for login shells. The line is safe to load from both files and avoids duplicate PATH entries. Installation needs no root or sudo. For any other shell, `--install` stops without changing anything; add the checkout to `PATH` in that shell's startup file yourself. Open a new terminal, then use `yamata` in place of `make` from any directory:
 
 ```bash
 yamata up
@@ -70,7 +70,7 @@ yamata ssh
 yamata reset CONFIRM=1
 ```
 
-`yamata` runs `make -C` on the checkout, so every target and variable works as it does with `make`. `yamata --help` (or plain `yamata`) shows the Make help followed by the `yamata` commands. If you move the checkout, run `bash yamata --install` again from its new location. Run `yamata --uninstall` to remove the `PATH` line.
+`yamata` runs `make -C` on the checkout, so every target and variable works as it does with `make`. `yamata --help` (or plain `yamata`) shows the Make help followed by the `yamata` commands. If you move the checkout, run `bash yamata --install` again from its new location. Run `yamata --uninstall` to remove the `PATH` line from the supported startup files.
 
 ### Open the workstation in VS Code (`yamata code`)
 
