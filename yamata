@@ -91,6 +91,7 @@ open_in_vscode() {
 	cd -- "$root"
 	bash scripts/env.sh >/dev/null
 	source scripts/env.sh
+	export PATH="$IOT_GOINFRE_ROOT/bin:$PATH"
 	if command -v VBoxManage >/dev/null 2>&1; then
 		setsid VBoxManage list systemproperties </dev/null >/dev/null 2>&1 || true
 	fi
