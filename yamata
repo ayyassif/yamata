@@ -133,7 +133,7 @@ open_in_vscode() {
 		echo "Put $include_line at the top of $user_config"
 	fi
 
-	if ! "$code" --list-extensions 2>/dev/null | grep -qixF -- "$extension"; then
+if ! "$code" --list-extensions 2>/dev/null | grep -ixF -- "$extension" >/dev/null; then
 		echo "Installing the VS Code Remote - SSH extension..."
 		"$code" --install-extension "$extension"
 	fi
